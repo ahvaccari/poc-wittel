@@ -1,0 +1,8 @@
+node_modules
+dist
+tests
+*.test.ts
+.git
+.gitignore
+npm-debug.log
+requests.http

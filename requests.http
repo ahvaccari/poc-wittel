@@ -1,0 +1,116 @@
+### poc-wittel - Testes manuais via curl
+### Suba o servidor antes: npm run dev (ou equivalente) -> http://localhost:3000
+### CPFs válidos usados nos testes do projeto: 52998224725 e 11144477735
+
+BASE_URL=http://localhost:3000
+
+### 1. Criar usuário (sucesso - 201)
+curl -i -X POST "$BASE_URL/users" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "cpf": "529.982.247-25",
+    "nome": "Maria Silva",
+    "email": "maria@example.com"
+  }'
+
+### 2. Criar usuário com CPF já cadastrado (erro - 409 Conflict)
+curl -i -X POST "$BASE_URL/users" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "cpf": "52998224725",
+    "nome": "Maria Silva Duplicada",
+    "email": "duplicada@example.com"
+  }'
+
+### 3. Criar usuário com CPF inválido (erro - 400 Validation)
+curl -i -X POST "$BASE_URL/users" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "cpf": "11111111111",
+    "nome": "CPF Invalido",
+    "email": "invalido@example.com"
+  }'
+
+### 4. Criar usuário sem nome (erro - 400 Validation)
+curl -i -X POST "$BASE_URL/users" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "cpf": "11144477735",
+    "nome": "",
+    "email": "sem-nome@example.com"
+  }'
+
+### 5. Criar usuário sem email (erro - 400 Validation)
+curl -i -X POST "$BASE_URL/users" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "cpf": "11144477735",
+    "nome": "Sem Email",
+    "email": ""
+  }'
+
+### 6. Criar segundo usuário válido (para usar em outros testes)
+curl -i -X POST "$BASE_URL/users" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "cpf": "11144477735",
+    "nome": "João Souza",
+    "email": "joao@example.com"
+  }'
+
+### 7. Buscar usuário por CPF (sucesso - 200)
+curl -i -X GET "$BASE_URL/users/52998224725"
+
+### 8. Buscar usuário por CPF formatado (sucesso - 200, aceita máscara)
+curl -i -X GET "$BASE_URL/users/529.982.247-25"
+
+### 9. Buscar usuário com CPF válido nunca cadastrado (erro - 404 Not Found)
+curl -i -X GET "$BASE_URL/users/16899535009"
+
+### 10. Buscar usuário com CPF inválido (erro - 400 Validation)
+curl -i -X GET "$BASE_URL/users/123"
+
+### 11. Atualizar usuário (sucesso - 200, atualiza nome e email)
+curl -i -X PUT "$BASE_URL/users/52998224725" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nome": "Maria Silva Santos",
+    "email": "maria.santos@example.com"
+  }'
+
+### 12. Atualizar usuário parcialmente (sucesso - 200, só nome)
+curl -i -X PUT "$BASE_URL/users/52998224725" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nome": "Maria Atualizada"
+  }'
+
+### 13. Atualizar usuário parcialmente (sucesso - 200, só email)
+curl -i -X PUT "$BASE_URL/users/52998224725" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "novo-email@example.com"
+  }'
+
+### 14. Atualizar usuário inexistente (erro - 404 Not Found)
+curl -i -X PUT "$BASE_URL/users/16899535009" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nome": "Ninguem"
+  }'
+
+### 15. Atualizar usuário com CPF inválido no path (erro - 400 Validation)
+curl -i -X PUT "$BASE_URL/users/abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nome": "Ninguem"
+  }'
+
+### 16. Remover usuário (sucesso - 204 No Content)
+curl -i -X DELETE "$BASE_URL/users/11144477735"
+
+### 17. Remover usuário inexistente / já removido (erro - 404 Not Found)
+curl -i -X DELETE "$BASE_URL/users/11144477735"
+
+### 18. Remover usuário com CPF inválido (erro - 400 Validation)
+curl -i -X DELETE "$BASE_URL/users/abc"
