@@ -1,4 +1,6 @@
-import { InMemoryUserRepository } from '../../src/repositories/user-repository';
+import { createClient } from '@libsql/client';
+import { ensureUsersTable } from '../../src/db/turso-client';
+import { UserRepository } from '../../src/repositories/user-repository';
 import { User } from '../../src/domain/user';
 
 function buildUser(overrides: Partial<User> = {}): User {
@@ -12,61 +14,121 @@ function buildUser(overrides: Partial<User> = {}): User {
   };
 }
 
-describe('InMemoryUserRepository', () => {
-  it('salva um usuário e permite buscá-lo pelo CPF', () => {
-    const repository = new InMemoryUserRepository();
+async function buildRepository(): Promise<UserRepository> {
+  const client = createClient({ url: ':memory:' });
+  await ensureUsersTable(client);
+  return new UserRepository(client);
+}
+
+describe('UserRepository', () => {
+  it('salva um usuário e permite buscá-lo pelo CPF', async () => {
+    const repository = await buildRepository();
     const user = buildUser();
 
-    repository.save(user);
+    await repository.save(user);
 
-    expect(repository.findByCpf(user.cpf)).toEqual(user);
+    expect(await repository.findByCpf(user.cpf)).toEqual(user);
   });
 
-  it('retorna undefined ao buscar um CPF que não existe', () => {
-    const repository = new InMemoryUserRepository();
+  it('retorna undefined ao buscar um CPF que não existe', async () => {
+    const repository = await buildRepository();
 
-    expect(repository.findByCpf('52998224725')).toBeUndefined();
+    expect(await repository.findByCpf('52998224725')).toBeUndefined();
   });
 
-  it('exists informa corretamente se o CPF já está cadastrado', () => {
-    const repository = new InMemoryUserRepository();
+  it('exists informa corretamente se o CPF já está cadastrado', async () => {
+    const repository = await buildRepository();
     const user = buildUser();
 
-    expect(repository.exists(user.cpf)).toBe(false);
+    expect(await repository.exists(user.cpf)).toBe(false);
 
-    repository.save(user);
+    await repository.save(user);
 
-    expect(repository.exists(user.cpf)).toBe(true);
+    expect(await repository.exists(user.cpf)).toBe(true);
   });
 
-  it('update sobrescreve os dados de um usuário existente', () => {
-    const repository = new InMemoryUserRepository();
+  it('update sobrescreve os dados de um usuário existente', async () => {
+    const repository = await buildRepository();
     const user = buildUser();
-    repository.save(user);
+    await repository.save(user);
 
     const updatedUser = buildUser({ nome: 'Maria Souza', updatedAt: '2026-02-01T00:00:00.000Z' });
-    repository.update(updatedUser);
+    await repository.update(updatedUser);
 
-    expect(repository.findByCpf(user.cpf)).toEqual(updatedUser);
+    expect(await repository.findByCpf(user.cpf)).toEqual(updatedUser);
   });
 
-  it('delete remove o usuário do repositório', () => {
-    const repository = new InMemoryUserRepository();
+  it('delete remove o usuário do repositório', async () => {
+    const repository = await buildRepository();
     const user = buildUser();
-    repository.save(user);
+    await repository.save(user);
 
-    repository.delete(user.cpf);
+    await repository.delete(user.cpf);
 
-    expect(repository.findByCpf(user.cpf)).toBeUndefined();
-    expect(repository.exists(user.cpf)).toBe(false);
+    expect(await repository.findByCpf(user.cpf)).toBeUndefined();
+    expect(await repository.exists(user.cpf)).toBe(false);
   });
 
-  it('cada instância do repositório mantém seu próprio estado', () => {
-    const repositoryA = new InMemoryUserRepository();
-    const repositoryB = new InMemoryUserRepository();
+  it('cada instância do repositório mantém seu próprio estado', async () => {
+    const repositoryA = await buildRepository();
+    const repositoryB = await buildRepository();
 
-    repositoryA.save(buildUser());
+    await repositoryA.save(buildUser());
 
-    expect(repositoryB.findByCpf('52998224725')).toBeUndefined();
+    expect(await repositoryB.findByCpf('52998224725')).toBeUndefined();
+  });
+
+  describe('findManyByCpf', () => {
+    it('retorna apenas os usuários encontrados para os CPFs informados', async () => {
+      const repository = await buildRepository();
+      const userA = buildUser();
+      const userB = buildUser({ cpf: '11144477735', nome: 'João Souza' });
+      await repository.save(userA);
+      await repository.save(userB);
+
+      const found = await repository.findManyByCpf([userA.cpf, userB.cpf, '00000000000']);
+
+      expect(found).toEqual(expect.arrayContaining([userA, userB]));
+      expect(found).toHaveLength(2);
+    });
+
+    it('retorna lista vazia quando nenhum CPF é informado', async () => {
+      const repository = await buildRepository();
+
+      expect(await repository.findManyByCpf([])).toEqual([]);
+    });
+  });
+
+  describe('saveMany', () => {
+    it('salva múltiplos usuários de uma vez', async () => {
+      const repository = await buildRepository();
+      const userA = buildUser();
+      const userB = buildUser({ cpf: '11144477735', nome: 'João Souza' });
+
+      await repository.saveMany([userA, userB]);
+
+      expect(await repository.findByCpf(userA.cpf)).toEqual(userA);
+      expect(await repository.findByCpf(userB.cpf)).toEqual(userB);
+    });
+  });
+
+  describe('updateMany', () => {
+    it('atualiza múltiplos usuários de uma vez', async () => {
+      const repository = await buildRepository();
+      const userA = buildUser();
+      const userB = buildUser({ cpf: '11144477735', nome: 'João Souza' });
+      await repository.saveMany([userA, userB]);
+
+      const updatedUserA = buildUser({ nome: 'Maria Souza', updatedAt: '2026-02-01T00:00:00.000Z' });
+      const updatedUserB = buildUser({
+        cpf: '11144477735',
+        nome: 'João Silva',
+        updatedAt: '2026-02-01T00:00:00.000Z',
+      });
+      await repository.updateMany([updatedUserA, updatedUserB]);
+
+      expect(await repository.findByCpf(userA.cpf)).toEqual(updatedUserA);
+      expect(await repository.findByCpf(userB.cpf)).toEqual(updatedUserB);
+    });
   });
 });
